@@ -1,12 +1,11 @@
 <?php
 
-namespace App\Http\Controllers\Api;
+namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
@@ -19,40 +18,39 @@ class AuthController extends Controller
             'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()->symbols()],
         ]);
 
-        $user = User::create($data);
-        ActivityLog::record('api_registered', $user->email);
-        $token = $user->createToken('mobile', ['*'], now()->addDays(7))->plainTextToken;
+        Auth::login(User::create($data));
+        $request->session()->regenerate();
+        ActivityLog::record('registered');
 
-        return response()->json([
-            'token' => $token,
-            'user' => $user->only('id', 'name', 'email'),
-        ], 201);
+        return redirect()->route('dashboard');
     }
 
     public function login(Request $request)
     {
-        $data = $request->validate([
+        $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
         ]);
-        $user = User::where('email', $data['email'])->first();
 
-        if (! $user || ! Hash::check($data['password'], $user->password)) {
-            ActivityLog::record('login_failed', $data['email']);
+        if (! Auth::attempt($credentials)) {
+            ActivityLog::record('login_failed', $credentials['email']);
 
-            return response()->json(['message' => 'Wrong email or password.'], 401);
+            return back()->withErrors(['email' => 'Wrong email or password.'])->onlyInput('email');
         }
 
-        ActivityLog::record('api_login', $user->email);
-        $token = $user->createToken('mobile', ['*'], now()->addDays(7))->plainTextToken;
+        $request->session()->regenerate();
+        ActivityLog::record('login');
 
-        return ['token' => $token, 'user' => $user->only('id', 'name', 'email', 'role')];
+        return redirect()->intended(route('dashboard'));
     }
 
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
+        ActivityLog::record('logout');
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
 
-        return ['message' => 'Logged out.'];
+        return redirect()->route('login');
     }
 }
