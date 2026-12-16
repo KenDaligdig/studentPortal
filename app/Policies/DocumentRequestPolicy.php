@@ -14,7 +14,14 @@ class DocumentRequestPolicy
 
     public function update(User $user, DocumentRequest $doc): bool
     {
-        return $user->role === 'admin' || ($doc->user_id === $user->id && $doc->status === 'pending');
+        return $doc->user_id === $user->id
+            && $doc->status === 'pending';
+    }
+
+    public function delete(User $user, DocumentRequest $doc): bool
+    {
+        return $user->role === 'admin'
+            || ($doc->user_id === $user->id && $doc->status === 'pending');
     }
 
     public function review(User $user): bool

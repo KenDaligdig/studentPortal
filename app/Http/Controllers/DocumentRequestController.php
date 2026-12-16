@@ -39,7 +39,9 @@ class DocumentRequestController extends Controller
             ->when($user->role !== 'admin', fn ($q) => $q->where('user_id', $user->id))
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
             ->when($filters['search'] ?? null, fn ($q, $s) => $q->where(
-                fn ($w) => $w->where('type', 'like', "%$s%")->orWhere('purpose', 'like', "%$s%")
+                fn ($w) => $w->where('type', 'like', "%$s%")
+                    ->orWhere('other_type', 'like', "%$s%")
+                    ->orWhere('purpose', 'like', "%$s%")
             ))
             ->latest()->paginate(10)->withQueryString();
 
@@ -78,7 +80,7 @@ class DocumentRequestController extends Controller
 
     public function destroy(DocumentRequest $doc)
     {
-        $this->check('update', $doc);
+        $this->check('delete', $doc);
         if ($doc->attachment_path) {
             Storage::disk('local')->delete($doc->attachment_path);
         }
@@ -112,9 +114,12 @@ class DocumentRequestController extends Controller
     {
         $data = $request->validate([
             'type' => ['required', Rule::in(DocumentRequest::TYPES)],
+            'other_type' => ['nullable', 'required_if:type,Others', 'string', 'max:100'],
             'purpose' => ['required', 'string', 'max:500'],
             'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
         ]);
+
+        $data['other_type'] = $data['type'] === 'Others' ? ($data['other_type'] ?? null) : null;
 
         $doc->fill($data);
         $doc->user_id ??= $request->user()->id;
